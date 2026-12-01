@@ -1,14 +1,16 @@
-import sqlite3
-
-NOMBRE_DB = "mar_del_tuyu.db"
+import os
+import psycopg
+from psycopg.rows import dict_row
 
 
 def obtener_conexion():
-  # Abre o crea el archivo mar_del_tuyu.db en la carpeta del proyecto
-  conexion = sqlite3.connect(NOMBRE_DB)
-  # Permite acceder a cada columna por su nombre (como un diccionario)
-  conexion.row_factory = sqlite3.Row
-  return conexion
+  # Lee la URL de Supabase que vas a cargar en Render
+  database_url = os.environ.get("DATABASE_URL")
+  if not database_url:
+    raise RuntimeError("Falta configurar la variable de entorno DATABASE_URL")
+
+  # Se conecta a PostgreSQL y devuelve cada fila como diccionario (ej: fila["id"])
+  return psycopg.connect(database_url, row_factory=dict_row)
 
 
 def crear_tablas():
@@ -17,7 +19,7 @@ def crear_tablas():
 
   cursor.execute("""
         CREATE TABLE IF NOT EXISTS reservas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             inquilino_nombre TEXT NOT NULL,
             fecha_ingreso TEXT NOT NULL,
             fecha_egreso TEXT NOT NULL,
@@ -34,7 +36,7 @@ def crear_tablas():
 
   cursor.execute("""
         CREATE TABLE IF NOT EXISTS movimientos_caja (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             tipo TEXT NOT NULL,
             monto INTEGER NOT NULL,
             medio_pago TEXT NOT NULL,
@@ -46,7 +48,7 @@ def crear_tablas():
 
   cursor.execute("""
         CREATE TABLE IF NOT EXISTS limpiezas (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             reserva_id INTEGER NOT NULL,
             fecha_programada TEXT NOT NULL,
             estado TEXT NOT NULL DEFAULT 'pendiente',
@@ -56,4 +58,5 @@ def crear_tablas():
     """)
 
   conexion.commit()
+  cursor.close()
   conexion.close()
