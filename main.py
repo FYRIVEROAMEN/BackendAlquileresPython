@@ -113,7 +113,7 @@ def _registrar_ingreso_reserva(
   cursor.execute(
       """
       INSERT INTO movimientos_caja (tipo, monto, medio_pago, fecha, concepto, reserva_id)
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (%s, %s, %s, %s, %s, %s)
       """,
       (
           "ingreso",
@@ -154,7 +154,7 @@ def crear_reserva(reserva: ReservaEntrada):
         """
         SELECT id, inquilino_nombre, fecha_ingreso, fecha_egreso
         FROM reservas
-        WHERE fecha_ingreso < ? AND fecha_egreso > ?
+        WHERE fecha_ingreso < %s AND fecha_egreso > %s
         """,
         (str(reserva.fecha_egreso), str(reserva.fecha_ingreso)),
     )
@@ -175,7 +175,8 @@ def crear_reserva(reserva: ReservaEntrada):
             tarifa_diaria, descuento, motivo_descuento, monto_total,
             medio_pago, estado_pago, hermano_responsable
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING id
         """,
         (
             reserva.inquilino_nombre,
@@ -191,7 +192,7 @@ def crear_reserva(reserva: ReservaEntrada):
             reserva.hermano_responsable,
         ),
     )
-    nuevo_id = cursor.lastrowid
+    nuevo_id = cursor.fetchone()["id"]
 
     if abonado > 0:
       etiqueta = (
@@ -229,14 +230,14 @@ def listar_reservas():
 @app.patch("/reservas/{reserva_id}/pago")
 def actualizar_pago_reserva(reserva_id: int, datos: ActualizarPagoEntrada):
   with db_cursor() as cursor:
-    cursor.execute("SELECT * FROM reservas WHERE id = ?", (reserva_id,))
+    cursor.execute("SELECT * FROM reservas WHERE id = %s", (reserva_id,))
     reserva = cursor.fetchone()
     if not reserva:
       raise HTTPException(status_code=404, detail="Reserva no encontrada")
 
     medio = datos.medio_pago or reserva["medio_pago"]
     cursor.execute(
-        "UPDATE reservas SET estado_pago = ?, medio_pago = ? WHERE id = ?",
+        "UPDATE reservas SET estado_pago = %s, medio_pago = %s WHERE id = %s",
         (datos.estado_pago, medio, reserva_id),
     )
 
@@ -245,7 +246,7 @@ def actualizar_pago_reserva(reserva_id: int, datos: ActualizarPagoEntrada):
           """
           SELECT COALESCE(SUM(monto), 0) AS ya_cobrado
           FROM movimientos_caja
-          WHERE reserva_id = ? AND tipo = 'ingreso'
+          WHERE reserva_id = %s AND tipo = 'ingreso'
           """,
           (reserva_id,),
       )
@@ -280,7 +281,8 @@ def crear_movimiento(mov: MovimientoEntrada):
     cursor.execute(
         """
         INSERT INTO movimientos_caja (tipo, monto, medio_pago, fecha, concepto, reserva_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id
         """,
         (
             mov.tipo,
@@ -291,7 +293,7 @@ def crear_movimiento(mov: MovimientoEntrada):
             mov.reserva_id,
         ),
     )
-    nuevo_id = cursor.lastrowid
+    nuevo_id = cursor.fetchone()["id"]
 
   return {"id": nuevo_id, "mensaje": f"{mov.tipo.capitalize()} registrado"}
 
@@ -309,7 +311,7 @@ def listar_movimientos():
 @app.delete("/movimientos/{mov_id}")
 def eliminar_movimiento(mov_id: int):
   with db_cursor() as cursor:
-    cursor.execute("DELETE FROM movimientos_caja WHERE id = ?", (mov_id,))
+    cursor.execute("DELETE FROM movimientos_caja WHERE id = %s", (mov_id,))
     if cursor.rowcount == 0:
       raise HTTPException(status_code=404, detail="Movimiento no encontrado")
   return {"id": mov_id, "mensaje": "Movimiento eliminado"}
@@ -318,7 +320,7 @@ def eliminar_movimiento(mov_id: int):
 @app.delete("/reservas/{reserva_id}")
 def eliminar_reserva(reserva_id: int):
   with db_cursor() as cursor:
-    cursor.execute("DELETE FROM reservas WHERE id = ?", (reserva_id,))
+    cursor.execute("DELETE FROM reservas WHERE id = %s", (reserva_id,))
     if cursor.rowcount == 0:
       raise HTTPException(status_code=404, detail="Reserva no encontrada")
   return {"id": reserva_id, "mensaje": "Reserva eliminada"}
@@ -330,7 +332,8 @@ def crear_limpieza(limpieza: LimpiezaEntrada):
     cursor.execute(
         """
         INSERT INTO limpiezas (reserva_id, fecha_programada, estado, encargado, notas)
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s)
+        RETURNING id
         """,
         (
             limpieza.reserva_id,
@@ -340,7 +343,7 @@ def crear_limpieza(limpieza: LimpiezaEntrada):
             limpieza.notas,
         ),
     )
-    nuevo_id = cursor.lastrowid
+    nuevo_id = cursor.fetchone()["id"]
   return {"id": nuevo_id, "mensaje": "Limpieza programada"}
 
 
@@ -358,11 +361,11 @@ def actualizar_limpieza(limpieza_id: int, datos: ActualizarLimpiezaEntrada):
     cursor.execute(
         """
         UPDATE limpiezas
-        SET estado = ?, encargado = COALESCE(?, encargado), notas = COALESCE(?, notas)
-        WHERE id = ?
+        SET estado = %s, encargado = COALESCE(%s, encargado), notas = COALESCE(%s, notas)
+        WHERE id = %s
         """,
         (datos.estado, datos.encargado, datos.notas, limpieza_id),
     )
     if cursor.rowcount == 0:
       raise HTTPException(status_code=404, detail="Limpieza no encontrada")
-  return {"id": limpieza_id, "estado": datos.estado}
+  return {"id": limpieza_id, "estado": datos.estado} 
